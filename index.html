@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vacina Web - Gerenciamento</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-auth-compat.js"></script> 
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script> 
+    
+    <style>
+        /* ------------------------------------------- */
+        /* 1. ESTILOS BASE E VARIÁVEIS                 */
+        /* ------------------------------------------- */
+        :root {
+            --primary-color: #007bff;
+            --primary-light: #4c96ff;
+            --primary-shadow: rgba(0, 123, 255, 0.25);
+            --text-dark: #3c4043;
+            --text-medium: #70757a;
+            --bg-page: #e0e5ec;
+            --bg-card: #f0f4f8;
+            --border-color: #c8d0e7;
+            --inner-shadow: inset 2px 2px 5px #babecc, inset -5px -5px 10px #fff;
+        }
+        
+        body { 
+            font-family: 'Poppins', sans-serif; 
+            background: var(--bg-page); 
+            margin: 0; 
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+            padding: 20px;
+        }
+
+        /* Login Card */
+        .login-card {
+            padding: 40px;
+            background: var(--bg-card);
+            border-radius: 15px;
+            box-shadow: 8px 8px 15px var(--border-color), -8px -8px 15px #ffffff;
+            text-align: center;
+            min-width: 350px;
+        }
+
+        /* Container Principal (Desktop: Flex) */
+        .list-container { 
+            max-width: 1200px; 
+            width: 90%; 
+            background: var(--bg-card); 
+            padding: 25px; 
+            border-radius: 20px; 
+            box-shadow: 10px 10px 20px var(--border-color), -10px -10px 20px #ffffff; 
+            display: flex; 
+            min-height: 700px;
+        }
+
+        /* Botões Padrão */
+        .btn-primary { 
+            padding: 8px 15px; 
+            background-color: var(--primary-color); 
+            color: white; 
+            border: none; 
+            border-radius: 10px;
+            cursor: pointer; 
+            font-size: 0.9em; 
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 2px 2px 5px var(--primary-shadow);
+            transition: all 0.2s;
+        }
+
+        /* Botão Secundário para Mobile (Voltar) */
+        .btn-secondary-mobile { 
+            padding: 8px 15px; 
+            background-color: #f8f9fa; /* Cinza claro */
+            color: var(--primary-color); 
+            border: 1px solid var(--primary-light);
+            border-radius: 10px;
+            cursor: pointer; 
+            font-size: 0.9em; 
+            font-weight: 500;
+            display: none; /* Inicia escondido no desktop */
+            align-items: center;
+            gap: 8px;
+            box-shadow: 1px 1px 3px rgba(0,0,0,0.1);
+        }
+
+        /* SCROLLBAR */
+        .individual-list, .detail-scroll {
+            scrollbar-width: thin;
+            scrollbar-color: var(--primary-light) transparent;
+        }
+        .individual-list::-webkit-scrollbar, .detail-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .individual-list::-webkit-scrollbar-thumb, .detail-scroll::-webkit-scrollbar-thumb {
+            background-color: var(--primary-light);
+            border-radius: 10px;
+        }
+        
+        /* ------------------------------------------- */
+        /* 2. LAYOUT DESKTOP (LISTA & DETALHES)        */
+        /* ------------------------------------------- */
+
+        /* Lista (Lateral Esquerda) */
+        .list-section { 
+            width: 350px; 
+            border-right: 1px solid var(--border-color); 
+            padding: 10px 25px 10px 10px; 
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .list-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-bottom: 15px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid var(--primary-color);
+        }
+        .search-box input {
+            width: 100%;
+            padding: 10px 15px;
+            border-radius: 8px;
+            box-shadow: var(--inner-shadow);
+            background: var(--bg-page); 
+            border: 1px solid transparent;
+            box-sizing: border-box;
+        }
+        
+        .individual-list { 
+            list-style: none; 
+            padding: 0; 
+            overflow-y: auto; 
+            flex-grow: 1;
+        }
+        .individual-item { 
+            padding: 12px 15px;
+            cursor: pointer; 
+            border-radius: 8px; 
+            margin-bottom: 5px; 
+        }
+        .individual-item.active { 
+            background-color: var(--primary-color); 
+            color: white; 
+            font-weight: 600;
+        }
+        
+        /* Detalhes (Lateral Direita) */
+        .detail-section { 
+            flex-grow: 1; 
+            padding-left: 30px;
+            display: flex;
+            flex-direction: column;
+        }
+        .no-selection {
+            padding: 40px;
+            text-align: center;
+            margin-top: 100px;
+            color: var(--text-medium);
+            font-size: 1.1em;
+        }
+        .detail-cns {
+            font-size: 0.9em;
+            color: var(--text-medium);
+            margin-bottom: 25px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .detail-scroll {
+            overflow-y: auto;
+            flex-grow: 1;
+            padding-right: 15px; 
+        }
+
+        /* Cartão de Vacina */
+        .vaccine-card { 
+            background: #ffffff; 
+            border-radius: 10px; 
+            padding: 18px; 
+            margin-bottom: 15px; 
+            cursor: pointer; 
+            box-shadow: 3px 3px 8px rgba(0,0,0,0.08); 
+            border-left: 5px solid var(--primary-light); 
+        }
+        .status-badge { 
+            padding: 4px 10px; 
+            border-radius: 15px;
+            font-size: 0.7em; 
+        }
+        .status-Aplicada { background-color: #e6ffed; color: #12822f; }
+        .status-Pendente { background-color: #fff8e1; color: #d1a100; }
+        .status-Agendada { background-color: #e0f2ff; color: #0060a0; }
+        .status-Cancelado { background-color: #ffeaea; color: #b71c1c; }
+
+
+        /* ------------------------------------------- */
+        /* 3. MEDIA QUERIES (RESPONSIVIDADE)           */
+        /* ------------------------------------------- */
+        @media (max-width: 768px) {
+            
+            /* Ajusta o container principal para telas pequenas */
+            .list-container {
+                width: 100%;
+                min-height: 85vh;
+                padding: 15px;
+                flex-direction: column; 
+            }
+            
+            /* Lista e Detalhes ocupam 100% da largura em mobile */
+            .list-section {
+                width: 100%; 
+                border-right: none; 
+                padding: 0 5px 15px 5px;
+                border-bottom: 1px solid var(--border-color);
+            }
+            .detail-section {
+                width: 100%;
+                padding: 15px 5px 0 5px;
+                /* Reset do padding desktop */
+                padding-left: 5px; 
+            }
+            
+            /* Lógica de Alternância de Visibilidade em Mobile */
+            /* Se um item estiver ativo (selectedCns != null), esconde a lista */
+            .list-section[data-active="true"] {
+                display: none; 
+            }
+            /* Se nenhum item estiver ativo (selectedCns == null), esconde os detalhes */
+            .detail-section[data-active="false"] {
+                display: none;
+            }
+            
+            /* Mostra o botão Voltar na visualização de detalhes */
+            .detail-content .btn-secondary-mobile {
+                display: flex !important; 
+            }
+            
+            /* Ajustes finos de tipografia */
+            .detail-section h3 {
+                font-size: 1.6em; 
+            }
+            .list-header h2 {
+                font-size: 1.4em;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <div v-if="!isAppMounted" class="initial-loading">
+            <p>⏳ Verificando sessão de usuário...</p>
+        </div>
+        
+        <div v-else-if="!isLoggedIn" class="login-card">
+            <p style="color: var(--text-dark);">🔒 Área de Login</p>
+            <input type="email" placeholder="E-mail" v-model="email" style="margin: 10px 0; padding: 10px; border-radius: 8px; border: 1px solid #ccc; width: 100%;">
+            <input type="password" placeholder="Senha" v-model="password" style="margin: 10px 0; padding: 10px; border-radius: 8px; border: 1px solid #ccc; width: 100%;">
+            <button @click="handleLogin" class="btn-primary" :disabled="isLoading" style="width: 100%; margin-top: 10px;">
+                <i v-if="isLoading" class="fas fa-spinner fa-spin"></i>
+                <span v-else>Entrar</span>
+            </button>
+            <p v-if="error" style="color: #b71c1c; font-size: 0.9em; margin-top: 15px;">{{ error }}</p>
+        </div>
+
+        <div v-else class="list-container">
+            
+            <div class="list-section" :data-active="!!selectedCns">
+                
+                <div class="list-header">
+                    <h2>Pessoas</h2>
+                    <button @click="handleLogout" class="btn-primary">
+                        <i class="fas fa-sign-out-alt"></i> Sair
+                    </button>
+                </div>
+                
+                <div class="search-box">
+                    <input type="text" v-model="searchQuery" placeholder="Buscar por nome ou CNS...">
+                </div>
+                
+                <div v-if="loading" style="text-align: center; color: var(--text-medium); padding: 20px 0;">
+                    <i class="fas fa-spinner fa-spin"></i> Carregando dados...
+                </div>
+                
+                <ul class="individual-list" v-else>
+                    <li v-for="(individual, cns) in filteredIndividuals" 
+                        :key="cns" 
+                        class="individual-item" 
+                        :class="{ 'active': selectedCns === cns }"
+                        @click="selectIndividual(cns)">
+                        {{ individual.nome }}
+                    </li>
+                </ul>
+                <p v-if="!loading && Object.keys(filteredIndividuals).length === 0" style="text-align: center; color: var(--text-medium); margin-top: 20px; font-size: 0.9em;">
+                    <i class="fas fa-info-circle"></i> {{ searchQuery ? 'Nenhum resultado encontrado.' : 'Nenhum indivíduo cadastrado.' }}
+                </p>
+            </div>
+
+            <div class="detail-section" :data-active="!!selectedCns">
+                
+                <div v-if="!selectedIndividual" class="no-selection">
+                    <i class="fas fa-user-circle" style="font-size: 3em; margin-bottom: 20px; color: var(--primary-light);"></i>
+                    <p>Selecione uma pessoa na lista ao lado para visualizar e gerenciar seu **Histórico de Vacinação**.</p>
+                </div>
+
+                <div v-else class="detail-content">
+                    
+                    <button @click="selectedCns = null" class="btn-secondary-mobile">
+                        <i class="fas fa-arrow-left"></i> Voltar para a Lista
+                    </button>
+                    
+                    <h3>{{ selectedIndividual.nome }}</h3>
+                    <p class="detail-cns">
+                        **CNS:** {{ selectedCns }}
+                    </p>
+
+                    <div v-if="selectedIndividual.vacinas" class="detail-scroll">
+                        <h4><i class="fas fa-syringe"></i> Histórico de Vacinação</h4>
+                        <div v-for="(vacina, key) in selectedIndividual.vacinas" 
+                            :key="key" 
+                            class="vaccine-card"
+                            @click="vacina.status === 'Pendente' ? updateVaccineStatus(selectedCns, key) : null">
+
+                            <div class="status-line" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <strong>{{ vacina.nomeVacina }} - {{ vacina.dose }}</strong>
+                                <span :class="['status-badge', 'status-' + vacina.status.replace(/[^a-zA-Z]/g, '')]">
+                                    {{ vacina.status }}
+                                </span>
+                            </div>
+                            
+                            <p style="font-size: 0.9em; margin: 0; color: var(--text-medium);">
+                                Data: <span class="data-info">{{ vacina.dataAplicacao || 'Pendente' }}</span>
+                            </p>
+                            
+                            <p v-if="vacina.status === 'Pendente'" class="action-text">
+                                <i class="far fa-hand-point-up"></i> Clique para marcar como **APLICADA** (Data de hoje).
+                            </p>
+                        </div>
+                    </div>
+                    
+                    <p v-else style="color: var(--text-medium); margin-top: 20px;"><i class="fas fa-exclamation-circle"></i> Nenhuma vacina registrada para este indivíduo.</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+   <script>
+        const { createApp, ref, computed, onMounted, onUnmounted } = Vue; // Adicionado onMounted e onUnmounted
+
+        // 1. CONFIGURAÇÃO DO FIREBASE (SUBSTITUA PELAS SUAS CHAVES REAIS)
+        const firebaseConfig = {
+            apiKey: "AIzaSyAhqhlTB-47me5fJWoRTKz6nEBfz8jNoFQ", 
+        
+            databaseURL: "https://vacina-b066d-default-rtdb.firebaseio.com"
+        };
+
+        const app = firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth(); 
+        const db = firebase.database(); 
+
+        const getCurrentUser = () => {
+            return new Promise((resolve) => {
+                const unsubscribe = auth.onAuthStateChanged((user) => {
+                    unsubscribe();
+                    resolve(user);
+                });
+            });
+        };
+
+        // CONSTANTE DE TIMEOUT (5 minutos em milissegundos)
+        const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; 
+
+        // 2. INICIA O VUE SOMENTE APÓS O FIREBASE VERIFICAR A SESSÃO
+        getCurrentUser().then((initialUser) => {
+            
+            createApp({
+                setup() {
+                    // ESTADO DA APLICAÇÃO
+                    const isAppMounted = ref(true); 
+                    const isLoggedIn = ref(!!initialUser);
+                    const email = ref('');
+                    const password = ref('');
+                    const error = ref(null);
+                    const isLoading = ref(false);
+                    
+                    // ESTADO DA LISTAGEM E SELEÇÃO
+                    const individuals = ref({});
+                    const loading = ref(true);
+                    const selectedCns = ref(null);
+                    const searchQuery = ref(''); 
+
+                    // VARIÁVEL DO TIMER DE INATIVIDADE
+                    let inactivityTimer = null; 
+
+                    // Propriedade COMPUTADA para filtrar a lista (Busca)
+                    const filteredIndividuals = computed(() => {
+                        const query = searchQuery.value.toLowerCase().trim();
+                        if (!query) {
+                            return individuals.value;
+                        }
+
+                        const results = {};
+                        for (const cns in individuals.value) {
+                            const individual = individuals.value[cns];
+                            const nome = individual.nome ? individual.nome.toLowerCase() : '';
+                            const cns_lower = cns.toLowerCase();
+                            
+                            if (nome.includes(query) || cns_lower.includes(query)) {
+                                results[cns] = individual;
+                            }
+                        }
+                        return results;
+                    });
+                    
+                    // Propriedade COMPUTADA para obter o indivíduo selecionado
+                    const selectedIndividual = computed(() => {
+                        return individuals.value[selectedCns.value] || null;
+                    });
+
+                    // FUNÇÃO AUXILIAR DE DATA
+                    const formatDate = () => {
+                        const now = new Date();
+                        const day = String(now.getDate()).padStart(2, '0');
+                        const month = String(now.getMonth() + 1).padStart(2, '0');
+                        const year = now.getFullYear();
+                        return `${day}/${month}/${year}`;
+                    };
+
+                    // #########################################
+                    // # LÓGICA DE INATIVIDADE E TIMEOUT
+                    // #########################################
+
+                    const resetInactivityTimer = () => {
+                        if (!isLoggedIn.value) return; // Não iniciar/resetar se não estiver logado
+
+                        clearTimeout(inactivityTimer);
+                        
+                        inactivityTimer = setTimeout(() => {
+                            // Se o timer expirar, força o logout
+                            forceLogout('Sua sessão expirou por inatividade (5 minutos).');
+                        }, INACTIVITY_TIMEOUT_MS);
+                    };
+
+                    const setupInactivityListeners = () => {
+                        // Reseta o timer em qualquer atividade
+                        document.addEventListener('mousemove', resetInactivityTimer);
+                        document.addEventListener('keydown', resetInactivityTimer);
+                        document.addEventListener('click', resetInactivityTimer);
+                        resetInactivityTimer(); // Inicia o timer
+                    };
+
+                    const removeInactivityListeners = () => {
+                        clearTimeout(inactivityTimer);
+                        document.removeEventListener('mousemove', resetInactivityTimer);
+                        document.removeEventListener('keydown', resetInactivityTimer);
+                        document.removeEventListener('click', resetInactivityTimer);
+                    };
+
+                    const forceLogout = async (message) => {
+                        removeInactivityListeners();
+                        try {
+                            // Força o logout no Firebase
+                            await auth.signOut();
+                            // A mudança de estado é tratada pelo 'auth.onAuthStateChanged'
+                            if (message) {
+                                alert(message);
+                            }
+                        } catch (error) {
+                            console.error("Erro ao forçar logout:", error);
+                        }
+                    }
+
+                    // #########################################
+                    // # LÓGICA DE DADOS (Firebase Realtime DB)
+                    // #########################################
+
+                    const fetchIndividuals = () => {
+                        loading.value = true;
+                        const individualsRef = db.ref('individuos');
+
+                        individualsRef.on('value', (snapshot) => {
+                            individuals.value = snapshot.val() || {};
+                            loading.value = false;
+                            
+                            const allCns = Object.keys(individuals.value);
+
+                            if (selectedCns.value && !individuals.value[selectedCns.value]) {
+                                selectedCns.value = null;
+                            }
+                            
+                            if (!selectedCns.value && allCns.length > 0) {
+                                selectedCns.value = allCns[0];
+                            }
+                        }, (error) => {
+                            console.error("Erro ao carregar dados do Firebase:", error);
+                            loading.value = false;
+                        });
+                    };
+                    
+                    const clearIndividualsListener = () => {
+                        db.ref('individuos').off('value'); 
+                        individuals.value = {};
+                        selectedCns.value = null;
+                        loading.value = false;
+                    };
+
+                    // #########################################
+                    // # LÓGICA DE AUTENTICAÇÃO
+                    // #########################################
+
+                    const handleLogin = async () => {
+                        error.value = null;
+                        isLoading.value = true;
+                        try {
+                            await auth.signInWithEmailAndPassword(email.value, password.value);
+                            // setupInactivityListeners é chamado no listener abaixo
+                        } catch (err) {
+                            error.value = 'Falha no login. Verifique o e-mail e a senha.';
+                        } finally {
+                            isLoading.value = false;
+                        }
+                    };
+
+                    const handleLogout = async () => {
+                        await forceLogout(); // Usa a função que limpa o timer antes de deslogar
+                    };
+                    
+                    // Listener principal para o estado de autenticação
+                    auth.onAuthStateChanged((user) => {
+                        if (user) {
+                            isLoggedIn.value = true;
+                            fetchIndividuals();
+                            setupInactivityListeners(); // INICIA O MONITORAMENTO
+                        } else {
+                            isLoggedIn.value = false;
+                            clearIndividualsListener();
+                            removeInactivityListeners(); // PARA O MONITORAMENTO
+                            email.value = '';
+                            password.value = '';
+                            error.value = null;
+                        }
+                    });
+
+                    // #########################################
+                    // # LÓGICA DE EDIÇÃO DE VACINAS
+                    // #########################################
+
+                    const selectIndividual = (cns) => {
+                        selectedCns.value = cns;
+                        resetInactivityTimer(); // Opcional: considerar a seleção uma atividade.
+                    };
+
+                    const updateVaccineStatus = async (cns, vaccineKey) => {
+                        resetInactivityTimer(); // O clique de atualização é uma atividade
+
+                        const vacina = individuals.value[cns].vacinas[vaccineKey];
+                        if (!vacina || vacina.status !== 'Pendente') return; 
+
+                        if (!confirm(`Tem certeza que deseja marcar a vacina ${vacina.nomeVacina} como APLICADA na data de hoje?`)) {
+                            return;
+                        }
+                        // Resto da lógica de atualização...
+                        const updatePath = `individuos/${cns}/vacinas/${vaccineKey}`;
+                        const currentDate = formatDate();
+                        const updateData = {
+                            status: 'Aplicada',
+                            dataAplicacao: currentDate,
+                            ultimaAtualizacao: firebase.database.ServerValue.TIMESTAMP 
+                        };
+
+                        try {
+                            await db.ref(updatePath).update(updateData);
+                            alert("Status de vacina atualizado com sucesso!");
+                        } catch (error) {
+                            alert(`Erro ao atualizar: ${error.message}`);
+                        }
+                    };
+
+                    // Hooks de ciclo de vida do Vue (Garante que os listeners são limpos ao desmontar o componente)
+                    onUnmounted(() => {
+                        removeInactivityListeners();
+                    });
+
+                    isAppMounted.value = true; 
+
+                    // Retorno das variáveis e métodos para o template
+                    return {
+                        isAppMounted, isLoggedIn, email, password, error, isLoading,
+                        handleLogin, handleLogout,
+                        individuals, loading, selectedCns, selectedIndividual, selectIndividual, updateVaccineStatus,
+                        searchQuery,
+                        filteredIndividuals
+                    };
+                }
+            }).mount('#app');
+        }); 
+    </script>
