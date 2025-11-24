@@ -512,6 +512,9 @@
     // Variáveis de Configuração
     const INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutos
 
+    // Variável para armazenar a referência do listener de indivíduos (IMPORTANTE!)
+    let individualsRef = null; 
+
     // Função de utilidade para DEBOUNCE (Performance na busca)
     const debounce = (fn, delay) => {
         let timeoutId;
@@ -585,29 +588,43 @@
                         });
                 };
 
+                // FUNÇÃO OTIMIZADA PARA TRÁFEGO
                 const fetchIndividuals = () => {
                     loading.value = true;
-                    db.ref('individuos').once('value')
-                        .then((snapshot) => {
-                            individuals.value = snapshot.val() || {};
-                            loading.value = false;
-                            
-                            const allCns = Object.keys(individuals.value);
-                            if (selectedCns.value && !individuals.value[selectedCns.value]) {
-                                selectedCns.value = null;
-                            }
-                            if (!selectedCns.value && allCns.length > 0) {
-                                selectedCns.value = allCns[0];
-                            }
-                        })
-                        .catch((error) => {
-                            console.error("Erro ao carregar dados do Firebase:", error);
-                            loading.value = false;
-                            error.value = 'Falha ao carregar a lista de indivíduos.';
-                        });
+                    
+                    // Se o listener já existe, desligamos primeiro (evita duplicidade)
+                    if (individualsRef) {
+                        individualsRef.off('value');
+                    }
+                    
+                    individualsRef = db.ref('individuos');
+
+                    // USAMOS .ON('VALUE') PARA RECEBER APENAS OS DELTAS (MUDANÇAS) APÓS O CARREGAMENTO INICIAL
+                    individualsRef.on('value', (snapshot) => {
+                        individuals.value = snapshot.val() || {};
+                        loading.value = false;
+                        
+                        const allCns = Object.keys(individuals.value);
+                        if (selectedCns.value && !individuals.value[selectedCns.value]) {
+                            selectedCns.value = null;
+                        }
+                        if (!selectedCns.value && allCns.length > 0) {
+                            selectedCns.value = allCns[0];
+                        }
+                    }, (error) => {
+                        console.error("Erro ao carregar dados do Firebase:", error);
+                        loading.value = false;
+                        error.value = 'Falha ao carregar a lista de indivíduos.';
+                    });
                 };
                 
                 const clearIndividualsData = () => {
+                    // DESLIGA O LISTENER DO FIREBASE NO LOGOUT (ECONOMIA DE TRÁFEGO CRÍTICA)
+                    if (individualsRef) {
+                        individualsRef.off('value');
+                        individualsRef = null;
+                    }
+                    
                     individuals.value = {};
                     selectedCns.value = null;
                     loading.value = false;
@@ -673,14 +690,14 @@
 
                 const hasVaccines = computed(() => sortedVaccines.value.length > 0);
 
-                // NOVO: Conta vacinas com status "Aplicada"
+                // Conta vacinas com status "Aplicada"
                 const countAppliedVaccines = computed(() => {
                     return sortedVaccines.value.filter(vacina => 
                         (vacina.status || '').toLowerCase().replace(/\s/g, '') === 'aplicada'
                     ).length;
                 });
 
-                // NOVO: Conta vacinas com status "Agendada"
+                // Conta vacinas com status "Agendada"
                 const countScheduledVaccines = computed(() => {
                     return sortedVaccines.value.filter(vacina => 
                         (vacina.status || '').toLowerCase().replace(/\s/g, '') === 'agendada'
@@ -763,11 +780,11 @@
                     if (user) {
                         isLoggedIn.value = true;
                         fetchUserName(user.uid); 
-                        fetchIndividuals(); 
+                        fetchIndividuals(); // CHAMA A FUNÇÃO OTIMIZADA
                         setupInactivityListeners(); 
                     } else {
                         isLoggedIn.value = false;
-                        clearIndividualsData();
+                        clearIndividualsData(); // CHAMA A FUNÇÃO QUE DESLIGA O LISTENER
                         removeInactivityListeners(); 
                     }
                 });
@@ -784,6 +801,7 @@
                 // Hooks de ciclo de vida do Vue
                 onUnmounted(() => {
                     removeInactivityListeners();
+                    clearIndividualsData(); // Garantir que o listener seja desligado se o componente for destruído
                 });
 
                 isAppMounted.value = true; 
